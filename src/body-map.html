@@ -1,0 +1,941 @@
+<title>身体感受地图</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700&family=Noto+Serif+SC:wght@600&family=IBM+Plex+Mono:wght@500&display=swap">
+<style>
+/* Layout: a physiotherapist's body chart. The 3D figure is the drawing surface (left); the colour of the paint is the sensation.
+   The right column translates the drawing into words and holds the conversation. UI chrome stays neutral so the paint colours carry meaning. */
+:root{
+  --bg:#F1F2EF; --surface:#FFFFFF; --stage:#E6E8E4; --ink:#1B2025; --muted:#626A72; --line:#D8DBD6; --soft:#ECEEEA;
+  --primary:#1B2025; --primary-ink:#FFFFFF; --warn-bg:#FFF3DC; --warn-ink:#6E4700; --danger:#C93A28;
+  --mannequin:#CDCEC8;
+  --f-display:"Noto Serif SC","Songti SC",serif;
+  --f-body:"Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+  --f-mono:"IBM Plex Mono",ui-monospace,Menlo,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#121416; --surface:#1B1E21; --stage:#0C0E10; --ink:#E8EAEC; --muted:#959CA3; --line:#2D3237; --soft:#24282C;
+  --primary:#E8EAEC; --primary-ink:#121416; --warn-bg:#3A2C10; --warn-ink:#F3D08F; --danger:#FF7461;
+  --mannequin:#868A8F; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#121416; --surface:#1B1E21; --stage:#0C0E10; --ink:#E8EAEC; --muted:#959CA3; --line:#2D3237; --soft:#24282C;
+  --primary:#E8EAEC; --primary-ink:#121416; --warn-bg:#3A2C10; --warn-ink:#F3D08F; --danger:#FF7461;
+  --mannequin:#868A8F; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:15px;line-height:1.6}
+button,textarea,select,input{font:inherit;color:inherit}
+.wrap{max-width:1320px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:16px 40px;display:flex;flex-direction:column;gap:12px}
+header{display:flex;align-items:baseline;gap:6px 16px;flex-wrap:wrap}
+header h1{font-family:var(--f-display);font-weight:600;font-size:clamp(20px,2.6vw,26px);margin:0;letter-spacing:.02em}
+header p{margin:0;color:var(--muted);font-size:14px}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) 430px;gap:14px;align-items:start}
+@media (max-width:920px){.grid{grid-template-columns:minmax(0,1fr)}}
+
+/* stage */
+.stage{position:sticky;top:max(10px,env(safe-area-inset-top,0px));height:calc(100vh - 90px);min-height:520px;max-height:900px;background:var(--stage);border-radius:14px;overflow:hidden;user-select:none;-webkit-user-select:none}
+@media (max-width:920px){.stage{position:relative;top:0;height:68svh;min-height:440px}}
+.stage canvas{display:block;width:100%;height:100%;touch-action:none}
+.ov{position:absolute;display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.ov.tl{left:10px;top:10px}.ov.tr{right:10px;top:10px}
+.pill{font-size:13px;border:1px solid var(--line);background:var(--surface);padding:5px 11px;border-radius:999px;cursor:pointer;white-space:nowrap}
+.pill[aria-pressed="true"]{background:var(--primary);color:var(--primary-ink);border-color:var(--primary)}
+.seg{display:flex;border:1px solid var(--line);border-radius:999px;overflow:hidden;background:var(--surface)}
+.seg button{border:0;background:none;padding:5px 12px;font-size:13px;cursor:pointer}
+.seg button[aria-pressed="true"]{background:var(--primary);color:var(--primary-ink)}
+.dock{position:absolute;left:10px;right:10px;bottom:10px;display:flex;flex-direction:column;gap:8px}
+.tools{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.sizes{display:flex;align-items:center;gap:2px;background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:2px 6px}
+.sizes span{font-size:12px;color:var(--muted);padding:0 4px}
+.sizes button{width:30px;height:28px;border:0;background:none;border-radius:999px;cursor:pointer;display:grid;place-items:center}
+.sizes button i{display:block;border-radius:50%;background:var(--muted)}
+.sizes button[aria-pressed="true"]{background:var(--soft)}
+.sizes button[aria-pressed="true"] i{background:var(--ink)}
+.palette{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:8px;display:flex;flex-direction:column;gap:6px}
+.swatches{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}
+.swatches::-webkit-scrollbar{display:none}
+.sw{flex:1 0 auto;display:flex;align-items:center;justify-content:center;gap:6px;border:1.5px solid transparent;background:var(--soft);border-radius:10px;padding:7px 10px;cursor:pointer;font-size:14px;white-space:nowrap}
+.sw i{width:14px;height:14px;border-radius:50%;flex:none}
+.sw[aria-pressed="true"]{border-color:var(--ink);background:var(--surface);font-weight:500}
+.phint{font-size:12.5px;color:var(--muted);padding:0 4px;min-height:1.5em}
+.tip{position:absolute;pointer-events:none;background:var(--primary);color:var(--primary-ink);padding:5px 10px;border-radius:8px;font-size:13px;line-height:1.4;white-space:nowrap;transform:translate(16px,-130%);z-index:3}
+.tip small{display:block;opacity:.7;font-size:11.5px}
+.loading{position:absolute;inset:0;display:grid;place-items:center;color:var(--muted);font-size:14px}
+
+/* panel */
+.panel{display:flex;flex-direction:column;gap:12px;min-width:0}
+.tabs{display:flex;gap:4px;background:var(--soft);padding:4px;border-radius:12px}
+.tabs button{flex:1;border:0;background:none;padding:8px;border-radius:9px;cursor:pointer;font-weight:500;color:var(--muted)}
+.tabs button[aria-selected="true"]{background:var(--surface);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.col{display:flex;flex-direction:column;gap:12px;min-width:0}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.card h2{margin:0;font-size:14px;font-weight:700}
+.empty{color:var(--muted);font-size:14px;line-height:1.7}
+.empty ol{margin:6px 0 0;padding-left:1.3em}
+.banner{background:var(--warn-bg);color:var(--warn-ink);border-radius:10px;padding:9px 12px;font-size:13.5px;display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.banner .pill{background:transparent;border-color:currentColor}
+.mark{border:1px solid var(--line);border-radius:12px;background:var(--surface);overflow:hidden}
+.mark.active{border-color:var(--ink)}
+.mhead{display:flex;align-items:flex-start;gap:10px;padding:11px 12px}
+.mhead button.open{flex:1;min-width:0;display:flex;gap:10px;align-items:flex-start;text-align:left;border:0;background:none;padding:0;cursor:pointer}
+.mdot{width:14px;height:14px;border-radius:50%;flex:none;margin-top:5px}
+.mtxt{min-width:0}
+.mtxt b{font-weight:700;font-size:13px;display:block}
+.mtxt .loc{display:block;font-size:15px;line-height:1.45}
+.mtxt .sub{display:block;font-size:12px;color:var(--muted);margin-top:2px}
+.lvl{font-family:var(--f-mono);font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap;margin-top:2px}
+.x{border:0;background:none;color:var(--muted);font-size:18px;line-height:1;cursor:pointer;padding:2px 4px;border-radius:6px}
+.x:hover{color:var(--danger)}
+.mbody{padding:10px 12px 14px;border-top:1px dashed var(--line);display:flex;flex-direction:column;gap:12px}
+.lab{font-size:12.5px;color:var(--muted);margin-bottom:5px;display:flex;justify-content:space-between;gap:8px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{font-size:13px;padding:4px 10px;border-radius:999px;border:1px solid var(--line);background:transparent;cursor:pointer}
+.chip[aria-pressed="true"]{background:var(--primary);border-color:var(--primary);color:var(--primary-ink)}
+input[type=range]{width:100%;accent-color:var(--ink)}
+.scale{display:flex;justify-content:space-between;font-size:11px;color:var(--muted);font-family:var(--f-mono)}
+textarea{width:100%;font-size:14px;border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--bg);resize:vertical}
+.actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.btn{flex:none;white-space:nowrap;border:1px solid var(--line);background:var(--surface);padding:8px 16px;border-radius:999px;cursor:pointer;font-size:14px}
+.btn.primary{background:var(--primary);border-color:var(--primary);color:var(--primary-ink);font-weight:500}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.link{border:0;background:none;color:var(--muted);text-decoration:underline;cursor:pointer;font-size:13px;padding:2px}
+details summary{cursor:pointer;font-size:13px;color:var(--muted)}
+.preview{font-size:13px;white-space:pre-wrap;background:var(--bg);border-radius:10px;padding:10px 12px;max-height:240px;overflow:auto;margin:8px 0 0;font-family:var(--f-body)}
+.note{font-size:12.5px;color:var(--muted);margin:0}
+
+/* chat */
+.thread{display:flex;flex-direction:column;gap:12px}
+.me{align-self:flex-end;max-width:88%;background:var(--soft);border-radius:14px 14px 4px 14px;padding:9px 12px;font-size:14px;white-space:pre-wrap;display:flex;flex-direction:column;gap:6px}
+.me img{border-radius:8px;border:1px solid var(--line);display:block}
+.me small{color:var(--muted);font-size:12px}
+.ai{font-size:14.5px;line-height:1.75;min-width:0}
+.ai h3{font-size:15px;margin:12px 0 4px}
+.ai p{margin:6px 0}
+.ai ul,.ai ol{margin:6px 0;padding-left:1.4em}
+.thinking{color:var(--muted)}
+.composer{display:flex;gap:8px;align-items:flex-end}
+.composer textarea{min-height:44px}
+.dirty{font-size:12.5px;color:var(--warn-ink);background:var(--warn-bg);border-radius:8px;padding:5px 10px}
+.toast{position:fixed;left:50%;bottom:max(18px,env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--primary);color:var(--primary-ink);padding:8px 16px;border-radius:999px;font-size:14px;z-index:20;max-width:90vw}
+:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>身体感受地图</h1>
+    <p>选一种感觉，在身体上把不舒服的范围涂出来。系统会把它翻译成物理治疗师的语言，连同图一起发给 AI。</p>
+  </header>
+  <div class="grid">
+    <div class="stage" id="stage">
+      <div class="loading" id="loading">正在生成人体模型…</div>
+      <div class="ov tl" role="group" aria-label="视角">
+        <button class="pill" data-view="front" aria-pressed="true">正面</button>
+        <button class="pill" data-view="back" aria-pressed="false">背面</button>
+        <button class="pill" data-view="left" aria-pressed="false">左侧</button>
+        <button class="pill" data-view="right" aria-pressed="false">右侧</button>
+      </div>
+      <div class="ov tr">
+        <div class="seg" role="group" aria-label="体型">
+          <button id="sexMale" aria-pressed="true">男</button>
+          <button id="sexFemale" aria-pressed="false">女</button>
+        </div>
+        <div class="seg" role="group" aria-label="手指拖动时">
+          <button id="modePaint" aria-pressed="true">涂抹</button>
+          <button id="modeRotate" aria-pressed="false">旋转</button>
+        </div>
+      </div>
+      <div class="tip" id="tip" hidden></div>
+      <div class="dock">
+        <div class="tools">
+          <div class="sizes" role="group" aria-label="笔刷大小">
+            <span>笔刷</span>
+            <button data-size="0.016" aria-pressed="false" aria-label="小"><i style="width:6px;height:6px"></i></button>
+            <button data-size="0.032" aria-pressed="true" aria-label="中"><i style="width:11px;height:11px"></i></button>
+            <button data-size="0.058" aria-pressed="false" aria-label="大"><i style="width:17px;height:17px"></i></button>
+          </div>
+          <button class="pill" id="eraser" aria-pressed="false">橡皮</button>
+          <button class="pill" id="undo" disabled>撤销</button>
+        </div>
+        <div class="palette">
+          <div class="swatches" id="swatches" role="group" aria-label="感觉类型"></div>
+          <div class="phint" id="phint"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="tabs" role="tablist">
+        <button role="tab" id="tabMarks" aria-selected="true">我的标记</button>
+        <button role="tab" id="tabChat" aria-selected="false">和 AI 对话</button>
+      </div>
+
+      <div class="col" id="paneMarks">
+        <div id="exampleBanner" class="banner" hidden>
+          <span>这是示例。在身体上一涂，就会换成你自己的。</span>
+          <button class="pill" id="clearExample">清空</button>
+        </div>
+        <div id="marks" class="col"></div>
+        <div class="card">
+          <h2>什么时候更明显？</h2>
+          <div class="chips" id="whens"></div>
+          <textarea id="extra" rows="2" placeholder="其他想让 AI 知道的：怎么开始的、平时的工作和运动、以前受过的伤、最想解决的问题……"></textarea>
+        </div>
+        <div class="card">
+          <div class="actions">
+            <button class="btn primary" id="send">发给 AI</button>
+            <button class="btn" id="copy">复制描述</button>
+            <button class="link" id="clearAll" hidden>全部清空</button>
+          </div>
+          <details>
+            <summary>查看翻译后的文字</summary>
+            <pre class="preview" id="preview"></pre>
+          </details>
+          <p class="note" id="sendNote">AI 会收到四个视角的身体图和上面的文字。「复制描述」可以粘贴给其他 AI。</p>
+        </div>
+      </div>
+
+      <div class="col" id="paneChat" hidden>
+        <div class="card">
+          <div class="thread" id="thread"><p class="empty" id="chatEmpty">涂好标记后点「发给 AI」，AI 会先复述它的理解，再像面诊一样问你几个问题。对话过程中可以随时回到模型上补充或修改标记。</p></div>
+          <div class="dirty" id="dirtyNote" hidden>标记有改动，下一条消息会附上最新的身体图。</div>
+          <div class="composer">
+            <textarea id="msg" rows="1" placeholder="回答 AI 的问题，或继续追问"></textarea>
+            <button class="btn primary" id="msgSend">发送</button>
+          </div>
+          <div class="actions">
+            <button class="link" id="stop" hidden>停止生成</button>
+            <button class="link" id="restart" hidden>重新开始对话</button>
+          </div>
+          <p class="note">AI 的回答只是参考，不能代替面诊。外伤后剧痛、麻木或无力不断加重、发烧、大小便异常时，请尽快就医。</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast" hidden></div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+(() => {
+const $ = s => document.querySelector(s);
+const SENS = [
+  { id:'sharp', name:'刺痛', full:'刺痛 / 锐痛', hint:'像针扎、刀割，一碰或一动就痛', color:'#D9432F' },
+  { id:'ache',  name:'酸胀', full:'酸胀 / 钝痛', hint:'酸酸的、胀胀的、闷闷的痛', color:'#E58A1F' },
+  { id:'tight', name:'发紧', full:'发紧 / 僵硬', hint:'绷着、僵硬、拉不开、转不动', color:'#2E7FD6' },
+  { id:'numb',  name:'发麻', full:'麻木 / 过电感', hint:'麻、像蚂蚁爬、像过电一样窜', color:'#8B57CC' },
+  { id:'weak',  name:'无力', full:'无力 / 发软', hint:'发软、使不上劲、容易累', color:'#12A195' },
+  { id:'click', name:'卡 / 响', full:'卡住 / 弹响', hint:'活动时卡一下、咔咔响、不顺', color:'#8FA61C' },
+  { id:'hot',   name:'热 / 肿', full:'发热 / 肿胀', hint:'发烫、肿起来、鼓胀', color:'#D6479A' },
+];
+const SENS_BY = Object.fromEntries(SENS.map(s => [s.id, s]));
+const WHENS = ['早上起床','久坐后','久站后','走路时','运动时','运动后','夜里 / 睡觉时','弯腰时','抬手时','转头时','下蹲 / 上下楼','提重物时','一直都有'];
+const DEPTHS = ['皮肤表面','肌肉里','骨头或关节深处'];
+const levelWord = v => v<=3?'轻微':v<=6?'中等':'严重';
+
+/* =============== 1. body mesh =============== */
+/* MakeHuman base mesh hm08 with its male / female shape targets (released CC0 by the MakeHuman project).
+   Both sexes share one topology, so paint carries over. Subdivided once here so the brush has enough vertices. */
+const DATA = /*BODYDATA*/null;
+const SC = 1.075;
+const SEX = { male:{ label:'男' }, female:{ label:'女' } };
+const b64 = t => { const bin = atob(t), u = new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) u[i] = bin.charCodeAt(i); return u; };
+const QUADS = new Uint16Array(b64(DATA.quads).buffer);
+const TOPO = (() => {
+  const nv = DATA.nv, nq = DATA.nq, emap = new Map(), ev = [], ef = [], fe = new Int32Array(nq*4);
+  for(let f=0;f<nq;f++) for(let k=0;k<4;k++){
+    const a = QUADS[4*f+k], b = QUADS[4*f+(k+1)%4], key = a<b ? a*65536+b : b*65536+a;
+    let e = emap.get(key);
+    if(e === undefined){ e = ev.length/2; emap.set(key, e); ev.push(a, b); ef.push(f, -1); } else ef[2*e+1] = f;
+    fe[4*f+k] = e;
+  }
+  const ne = ev.length/2, n = nv+ne+nq, idx = new Uint32Array(nq*24);
+  for(let f=0,o=0;f<nq;f++){ const c = nv+ne+f;
+    for(let k=0;k<4;k++){ const v = QUADS[4*f+k], e1 = nv+fe[4*f+k], e0 = nv+fe[4*f+(k+3)%4]; idx[o++]=v; idx[o++]=e1; idx[o++]=c; idx[o++]=v; idx[o++]=c; idx[o++]=e0; } }
+  return { nv, nq, ne, n, ev, ef, idx };
+})();
+function subdivide(P0){            // one Catmull-Clark step
+  const { nv, nq, ne, n, ev, ef } = TOPO, P = new Float32Array(n*3), fo = (nv+ne)*3;
+  const fs = new Float32Array(nv*3), es = new Float32Array(nv*3), fc = new Uint8Array(nv), ec = new Uint8Array(nv), bnd = new Uint8Array(nv);
+  for(let f=0;f<nq;f++){
+    let x=0,y=0,z=0; for(let k=0;k<4;k++){ const v=QUADS[4*f+k]; x+=P0[3*v]; y+=P0[3*v+1]; z+=P0[3*v+2]; }
+    x/=4; y/=4; z/=4; P[fo+3*f]=x; P[fo+3*f+1]=y; P[fo+3*f+2]=z;
+    for(let k=0;k<4;k++){ const v=QUADS[4*f+k]; fs[3*v]+=x; fs[3*v+1]+=y; fs[3*v+2]+=z; fc[v]++; }
+  }
+  for(let e=0;e<ne;e++){
+    const a=ev[2*e], b=ev[2*e+1], f1=ef[2*e], f2=ef[2*e+1], o=(nv+e)*3;
+    for(let c=0;c<3;c++){ const mid=(P0[3*a+c]+P0[3*b+c])/2; es[3*a+c]+=mid; es[3*b+c]+=mid;
+      P[o+c] = f2<0 ? mid : (P0[3*a+c]+P0[3*b+c]+P[fo+3*f1+c]+P[fo+3*f2+c])/4; }
+    ec[a]++; ec[b]++; if(f2<0){ bnd[a]=1; bnd[b]=1; }
+  }
+  for(let v=0;v<nv;v++) for(let c=0;c<3;c++){
+    const k = ec[v];
+    P[3*v+c] = (bnd[v] || !fc[v] || k<3) ? P0[3*v+c] : (fs[3*v+c]/fc[v] + 2*es[3*v+c]/k + (k-3)*P0[3*v+c])/k;
+  }
+  return P;
+}
+function buildBody(sx){
+  const d = DATA[sx], q = new Uint16Array(b64(d.pos).buffer), P0 = new Float32Array(TOPO.nv*3);
+  for(let i=0;i<P0.length;i++){ const c=i%3; P0[i] = (d.lo[c] + q[i]/65535*(d.hi[c]-d.lo[c]))*SC; }
+  const J = {}; for(const k in d.J) J[k] = d.J[k].map(v => v*SC);
+  return { P: subdivide(P0), idx: TOPO.idx, n: TOPO.n, J };
+}
+
+/* region vocabulary: plain name + anatomical reference */
+const regions = [], regIndex = new Map();
+function R(key, name, term, s){
+  const id = s ? key+':'+s : key;
+  let i = regIndex.get(id);
+  if(i===undefined){ i = regions.length; regions.push({ id, name: s ? name.replace('%', s) : name, term }); regIndex.set(id, i); }
+  return i;
+}
+const dir4 = (xo,z) => Math.abs(z) >= Math.abs(xo) ? (z>0?'front':'back') : (xo>0?'outer':'inner');
+const pick = (d, order, list) => list[order.indexOf(d)];
+/* give every vertex a region, using the skeleton joints that come with the mesh */
+function classify(b, N){
+  const P = b.P, n = b.n, J = b.J, reg = new Uint16Array(n);
+  const dot = (a,c) => a[0]*c[0]+a[1]*c[1]+a[2]*c[2], nrm = a => { const l = Math.hypot(a[0],a[1],a[2])||1; return [a[0]/l,a[1]/l,a[2]/l]; };
+  const side = (k,s) => [J[k][0]*s, J[k][1], J[k][2]];
+  const segs = [];
+  const seg = (tag,a,c,r,s,L,xs) => { const ba=[c[0]-a[0],c[1]-a[1],c[2]-a[2]], len=Math.hypot(ba[0],ba[1],ba[2]), ax=ba.map(v=>v/len); let o=null, f=null;
+    if(L){ const d=dot(L,ax); o=nrm([L[0]-d*ax[0],L[1]-d*ax[1],L[2]-d*ax[2]]); f=[o[1]*ax[2]-o[2]*ax[1], o[2]*ax[0]-o[0]*ax[2], o[0]*ax[1]-o[1]*ax[0]]; if(f[2]<0) f=f.map(v=>-v); }
+    const g = { tag, a, ba, bb:len*len, r, s:s||0, o, f, xs:xs||1 }; segs.push(g); return g; };
+  seg('head', J.head, J['head-2'], 0.1);
+  seg('neck', J.neck, J.head, 0.058);
+  seg('torso', [0,J.pelvis[1]-0.07,J.pelvis[2]], J.neck, 0.105, 0, null, 0.55);
+  for(const s of [1,-1]){
+    seg('upperarm', side('l-shoulder',s), side('l-elbow',s), 0.052, s, [s,0.7,0]);
+    seg('forearm', side('l-elbow',s), side('l-hand',s), 0.042, s, [s*0.6,1,0]);
+    seg('hand', side('l-hand',s), side('l-finger-3-4',s), 0.04, s, [s*0.5,1,0]);
+    seg('thigh', side('l-upper-leg',s), side('l-knee',s), 0.09, s, [s,0,0]);
+    seg('shin', side('l-knee',s), side('l-ankle',s), 0.06, s, [s,0,0]);
+    seg('foot', side('l-ankle',s), side('l-toe-3-3',s), 0.055, s, [s,0,0]);
+  }
+  const own = new Uint8Array(n);
+  for(let v=0;v<n;v++){
+    const x=P[3*v], y=P[3*v+1], z=P[3*v+2]; let best=0, bm=1e9;
+    for(let i=0;i<segs.length;i++){ const g=segs[i], px=(x-g.a[0])*g.xs, py=y-g.a[1], pz=z-g.a[2];
+      let t=(px*g.ba[0]+py*g.ba[1]+pz*g.ba[2])/g.bb; t=t<0?0:t>1?1:t;
+      const dx=px-g.ba[0]*t, dy=py-g.ba[1]*t, dz=pz-g.ba[2]*t, m=Math.sqrt(dx*dx+dy*dy+dz*dz)/g.r;
+      if(m<bm){ bm=m; best=i; } }
+    own[v]=best;
+  }
+  // torso depth centre per height slice, head box
+  const zlo = new Float32Array(120).fill(9), zhi = new Float32Array(120).fill(-9), hb = [9,9,9,-9,-9,-9];
+  for(let v=0;v<n;v++){ const t=segs[own[v]].tag;
+    if(t==='torso'){ const k=Math.max(0,Math.min(119,Math.floor(P[3*v+1]/0.02))); zlo[k]=Math.min(zlo[k],P[3*v+2]); zhi[k]=Math.max(zhi[k],P[3*v+2]); }
+    else if(t==='head') for(let c=0;c<3;c++){ hb[c]=Math.min(hb[c],P[3*v+c]); hb[3+c]=Math.max(hb[3+c],P[3*v+c]); } }
+  const zc = y => { let k=Math.max(0,Math.min(119,Math.floor(y/0.02))); for(let d=0;d<20;d++){ for(const q of [k-d,k+d]) if(q>=0&&q<120&&zhi[q]>-9) return (zlo[q]+zhi[q])/2; } return 0; };
+  const hipY = J['l-upper-leg'][1], shY = J['l-shoulder'][1], shX = J['l-shoulder'][0], hipX = J['l-upper-leg'][0], xk = 0.185/shX;
+  const HC = [(hb[0]+hb[3])/2,(hb[1]+hb[4])/2,(hb[2]+hb[5])/2], HR = [(hb[3]-hb[0])/2,(hb[4]-hb[1])/2,(hb[5]-hb[2])/2];
+  for(let v=0;v<n;v++){
+    const x=P[3*v], y=P[3*v+1], z=P[3*v+2], g=segs[own[v]]; let tag=g.tag;
+    const sx = x>0?'左':'右', s = g.s===1?'左':g.s===-1?'右':sx, sg = g.s || (x>0?1:-1);
+    const yc = 0.9 + (y-hipY)/(shY-hipY)*0.5, zr = z - zc(y);
+    const px=x-g.a[0], py=y-g.a[1], pz=z-g.a[2], t=(px*g.ba[0]+py*g.ba[1]+pz*g.ba[2])/g.bb;
+    const rv=[px-g.ba[0]*t, py-g.ba[1]*t, pz-g.ba[2]*t], xo=g.o?dot(rv,g.o):0, zf=g.f?dot(rv,g.f):0, d=dir4(xo,zf);
+    if(tag==='torso' || tag==='upperarm'){
+      const dx=(x-sg*(shX+0.012))*sg, dy=y-shY-0.012, dz=z-J['l-shoulder'][2];
+      if(dx*dx+dy*dy+dz*dz < 0.082*0.082 && dx > -0.04){
+        reg[v] = dy>0.04 ? R('sh-top','%肩顶部','肩峰 / 三角肌',sx) : dz>0.028 ? R('sh-front','%肩前侧','三角肌前束 / 肱二头肌长头腱',sx) : dz<-0.028 ? R('sh-back','%肩后侧','三角肌后束 / 肩袖',sx) : R('sh-out','%肩外侧','三角肌中束 / 冈上肌腱',sx);
+        continue; }
+    }
+    if((tag==='torso' || tag==='thigh') && zr < -0.025 && yc > 0.76 && yc < 0.985 && Math.abs(x) > 0.012 && N[3*v+2] < 0.1){
+      reg[v] = Math.abs(x) > hipX+0.06 ? R('glute-out','%侧臀部外侧','臀中肌 / 股骨大转子',sx) : yc>0.93 ? R('glute-up','%侧臀部上方','臀中肌',sx) : R('glute','%侧臀部中间','臀大肌 / 梨状肌（深层）',sx);
+      continue; }
+    switch(tag){
+      case 'head': {
+        const nx=(x-HC[0])/HR[0], ny=(y-HC[1])/HR[1], nz=(z-HC[2])/HR[2];
+        reg[v] = ny>0.72 ? R('head-top','头顶','颅顶')
+          : (Math.abs(nx)>0.62 && Math.abs(nz)<0.6) ? (ny>0.05 ? R('temple','%侧太阳穴','颞部 / 颞肌',sx) : R('jaw-side','%侧耳朵前下方（下巴关节）','颞下颌关节 / 咬肌',sx))
+          : nz>0 ? (ny>0.3 ? R('forehead','额头','额部') : ny>-0.45 ? R('face','面部','面部') : R('chin','下巴','下颌'))
+          : ny>-0.15 ? R('occiput','后脑勺','枕部') : R('suboccipital','后脑勺下缘（头和脖子交界）','枕下肌群');
+        break; }
+      case 'neck': {
+        const dn = dir4(Math.abs(rv[0]), rv[2]);
+        reg[v] = dn==='front' ? R('neck-front','脖子前面','颈前区') : dn==='back' ? R('neck-back','后脖子','颈后肌群 / 颈椎') : R('neck-side','%侧脖子','胸锁乳突肌 / 斜角肌',sx);
+        break; }
+      case 'torso': {
+        const xs = x*xk, A = Math.abs(Math.atan2(xs, zr/0.62))*180/Math.PI, c = Math.abs(xs) < 0.03, ax = Math.abs(xs), Y = yc;
+        let r;
+        if(Y>1.45) r = c ? (zr<0 ? R('c7','后颈根部（低头时凸起的骨头附近）','第七颈椎附近') : R('chest-top-c','两锁骨之间','胸骨柄 / 胸锁关节')) : R('upper-trap','%侧肩颈交界（肩膀上面靠脖子）','上斜方肌',sx);
+        else if(A < 55){
+          r = Y>1.37 ? (c ? R('chest-top-c','两锁骨之间','胸骨柄 / 胸锁关节') : R('chest-top','%侧锁骨下方','锁骨下区 / 胸大肌上部',sx))
+            : Y>1.22 ? (c ? R('sternum','胸口正中','胸骨') : R('chest','%侧胸部','胸大肌 / 前胸壁',sx))
+            : Y>1.12 ? (ax<0.05 ? R('epigastric','心窝（胸口下方）','剑突下 / 上腹部') : R('costal','%侧肋骨下缘','肋弓',sx))
+            : Y>1.0 ? (ax<0.055 ? R('navel','肚脐周围','脐周') : R('abd-side','%侧肚子','腹斜肌 / 侧腹',sx))
+            : (ax<0.065 ? R('lower-abd','小腹','下腹部 / 耻骨上区') : R('groin','%侧大腿根前上方','腹股沟区 / 髂腰肌',sx));
+        } else if(A > 125){
+          r = Y>1.40 ? (c ? R('c7','后颈根部（低头时凸起的骨头附近）','第七颈椎附近') : R('upper-trap','%侧肩颈交界（肩膀上面靠脖子）','上斜方肌',sx))
+            : Y>1.24 ? (c ? R('t-upper','上背正中（脊柱）','胸椎上段') : ax<0.07 ? R('rhomboid','%侧肩胛骨内侧（靠脊柱）','菱形肌 / 中斜方肌',sx) : R('scapula','%侧肩胛骨','冈下肌 / 肩胛区',sx))
+            : Y>1.10 ? (c ? R('t-lower','中背正中（脊柱）','胸椎下段') : R('mid-back','%侧中背部','竖脊肌（胸段）/ 背阔肌',sx))
+            : Y>0.97 ? (c ? R('lumbar','后腰正中（脊柱）','腰椎') : R('low-back','%侧后腰','竖脊肌（腰段）/ 腰方肌',sx))
+            : (c ? R('sacrum','尾椎 / 骶骨','骶骨 / 尾骨') : R('si','%侧腰臀交界','骶髂关节区',sx));
+        } else r = Y>1.28 ? R('axilla','%侧腋下','腋窝 / 前锯肌',sx) : Y>1.10 ? R('ribs-side','%侧肋骨侧面','侧胸壁 / 肋间肌',sx) : Y>0.97 ? R('flank','%侧腰侧面','腹斜肌 / 腰方肌外缘',sx) : R('iliac','%侧胯骨上缘','髂嵴',sx);
+        reg[v] = r; break; }
+      case 'upperarm':
+        reg[v] = t>0.86 ? pick(d, ['outer','inner','back','front'], [R('el-out','%手肘外侧','肱骨外上髁（网球肘常见位置）',s), R('el-in','%手肘内侧','肱骨内上髁（高尔夫球肘常见位置）',s), R('el-back','%手肘尖','尺骨鹰嘴',s), R('el-front','%肘窝','肘窝 / 肱二头肌远端',s)])
+          : pick(d, ['front','back','outer','inner'], [R('ua-front','%上臂前侧','肱二头肌',s), R('ua-back','%上臂后侧','肱三头肌',s), R('ua-out','%上臂外侧','三角肌止点 / 肱骨外侧',s), R('ua-in','%上臂内侧','上臂内侧',s)]);
+        break;
+      case 'forearm':
+        reg[v] = t<0.14 ? pick(d, ['outer','inner','back','front'], [R('el-out','%手肘外侧','肱骨外上髁（网球肘常见位置）',s), R('el-in','%手肘内侧','肱骨内上髁（高尔夫球肘常见位置）',s), R('el-back','%手肘尖','尺骨鹰嘴',s), R('el-front','%肘窝','肘窝 / 肱二头肌远端',s)])
+          : t>0.86 ? pick(d, ['inner','outer','front','back'], [R('wr-palm','%手腕掌心一侧','腕管区',s), R('wr-back','%手腕手背一侧','腕背侧 / 伸肌腱',s), R('wr-thumb','%手腕大拇指一侧','桡骨茎突（腱鞘炎常见位置）',s), R('wr-pinky','%手腕小拇指一侧','尺侧腕',s)])
+          : pick(d, ['inner','outer','front','back'], [R('fa-palm','%小臂（掌心那一面）','前臂屈肌群',s), R('fa-back','%小臂（手背那一面）','前臂伸肌群',s), R('fa-thumb','%小臂大拇指一侧','肱桡肌 / 桡侧腕伸肌',s), R('fa-pinky','%小臂小拇指一侧','尺侧腕屈肌 / 尺骨',s)]);
+        break;
+      case 'hand':
+        reg[v] = t<0.12 ? (xo<0 ? R('wr-palm','%手腕掌心一侧','腕管区',s) : R('wr-back','%手腕手背一侧','腕背侧 / 伸肌腱',s))
+          : (zf>0.03 && t<0.75) ? R('thumb','%大拇指','大鱼际 / 拇指腕掌关节',s)
+          : t>0.52 ? R('fingers','%手指','指关节 / 指屈肌腱',s)
+          : xo<0 ? R('palm','%手掌','手掌',s) : R('handback','%手背','手背 / 掌骨',s);
+        break;
+      case 'thigh':
+        reg[v] = t>0.88 ? pick(d, ['front','back','outer','inner'], [R('kn-front','%膝盖前面（膝盖骨）','髌骨 / 髌股关节',s), R('kn-back','%膝窝','腘窝',s), R('kn-out','%膝盖外侧','外侧副韧带 / 髂胫束止点',s), R('kn-in','%膝盖内侧','内侧副韧带 / 鹅足',s)])
+          : (t<0.2 && d==='front') ? R('hip-front','%大腿根前面','髋关节前方 / 髂腰肌',s)
+          : (t<0.2 && d==='outer') ? R('hip-out','%胯骨外侧','股骨大转子 / 臀中肌腱',s)
+          : (t<0.2 && d==='back') ? R('sit-bone','%臀部下缘（坐骨）','坐骨结节 / 腘绳肌起点',s)
+          : pick(d, ['front','back','outer','inner'], [R('th-front','%大腿前侧','股四头肌',s), R('th-back','%大腿后侧','腘绳肌',s), R('th-out','%大腿外侧','髂胫束 / 股外侧肌',s), R('th-in','%大腿内侧','内收肌群',s)]);
+        break;
+      case 'shin':
+        reg[v] = t<0.1 ? pick(d, ['front','back','outer','inner'], [R('kn-below','%膝盖骨正下方','髌腱',s), R('kn-back','%膝窝','腘窝',s), R('kn-out','%膝盖外侧','外侧副韧带 / 髂胫束止点',s), R('kn-in','%膝盖内侧','内侧副韧带 / 鹅足',s)])
+          : t>0.9 ? pick(d, ['front','back','outer','inner'], [R('an-front','%脚踝前面','踝关节前方',s), R('achilles','%脚后跟上方的筋','跟腱',s), R('an-out','%外脚踝','外踝 / 距腓前韧带',s), R('an-in','%内脚踝','内踝 / 三角韧带',s)])
+          : (t>0.74 && d==='back') ? R('achilles','%脚后跟上方的筋','跟腱',s)
+          : pick(d, ['front','back','outer','inner'], [R('shin-front','%小腿前面（迎面骨）','胫骨前缘 / 胫骨前肌',s), R('calf','%小腿肚','腓肠肌 / 比目鱼肌',s), R('shin-out','%小腿外侧','腓骨肌群',s), R('shin-in','%小腿内侧','胫骨内侧缘',s)]);
+        break;
+      case 'foot': {
+        const fx=(x-g.a[0])*g.s, fz=z-g.a[2];
+        reg[v] = (y > g.a[1]-0.012 && fz < 0.035) ? (fz<-0.03 ? R('achilles','%脚后跟上方的筋','跟腱',s) : fx>0 ? R('an-out','%外脚踝','外踝 / 距腓前韧带',s) : R('an-in','%内脚踝','内踝 / 三角韧带',s))
+          : N[3*v+1] < -0.55 ? (fz<0.01 ? R('heel-bottom','%脚后跟底部','足跟 / 足底筋膜起点',s) : fz>0.1 ? R('forefoot','%前脚掌','跖骨头',s) : R('arch','%脚底（足弓）','足底筋膜',s))
+          : fz>0.125 ? R('toes','%脚趾','趾骨 / 趾关节',s)
+          : fz<-0.035 ? R('heel','%脚后跟','跟骨',s)
+          : Math.abs(fx-0.005)>0.035 ? (fx>0 ? R('foot-out','%脚外侧边','第五跖骨',s) : R('foot-in','%脚内侧边','足弓内侧 / 胫后肌腱',s))
+          : R('instep','%脚背','足背',s);
+        break; }
+    }
+  }
+  return reg;
+}
+
+/* =============== 2. scene =============== */
+const stage = $('#stage');
+const renderer = new THREE.WebGLRenderer({ antialias:true, alpha:true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+const cv = renderer.domElement; stage.prepend(cv);
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(30, 1, 0.05, 50);
+camera.position.set(0, 0.85, 4.5);
+const controls = new THREE.OrbitControls(camera, cv);
+controls.target.set(0, 0.8, 0.03); controls.enablePan = false; controls.enableDamping = true;
+controls.minDistance = 0.8; controls.maxDistance = 7; controls.minPolarAngle = 0.2; controls.maxPolarAngle = 2.8;
+scene.add(new THREE.HemisphereLight(0xffffff, 0x70767c, 0.4));
+const key = new THREE.DirectionalLight(0xffffff, 0.62); scene.add(key);
+const fill = new THREE.DirectionalLight(0xffffff, 0.12); scene.add(fill);
+
+const bodyMesh = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial({ vertexColors:true, roughness:0.72, metalness:0 }));
+scene.add(bodyMesh);
+const floor = new THREE.Mesh(new THREE.CircleGeometry(0.42, 48), new THREE.MeshBasicMaterial({ color:0x000000, transparent:true, opacity:0.07 }));
+floor.rotation.x = -Math.PI/2; floor.position.y = -0.002; scene.add(floor);
+const ring = new THREE.Mesh(new THREE.RingGeometry(0.92, 1, 40), new THREE.MeshBasicMaterial({ color:0xffffff, transparent:true, opacity:0.9, depthTest:false, side:THREE.DoubleSide }));
+ring.visible = false; ring.renderOrder = 5; scene.add(ring);
+
+const bodies = {};
+let sex = 'male', B, geo, NRM, COL, SHD, owner, vertArea;
+function prepare(sx){
+  if(bodies[sx]) return bodies[sx];
+  const b = buildBody(sx);
+  b.geo = new THREE.BufferGeometry();
+  b.geo.setAttribute('position', new THREE.BufferAttribute(b.P, 3)); b.geo.setIndex(new THREE.BufferAttribute(b.idx, 1)); b.geo.computeVertexNormals();
+  b.geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(b.n*3), 3));
+  const N = b.geo.attributes.normal.array, P = b.P, idx = b.idx;
+  b.reg = classify(b, N);
+  // surface area, and a cavity term so muscle grooves read darker and ridges lighter
+  const sum = new Float32Array(b.n*3), len = new Float32Array(b.n), cnt = new Uint16Array(b.n); let area = 0;
+  const va=new THREE.Vector3(), vb=new THREE.Vector3(), vc=new THREE.Vector3(), tri=new THREE.Triangle();
+  for(let i=0;i<idx.length;i+=3){
+    const t=[idx[i],idx[i+1],idx[i+2]];
+    area += tri.set(va.fromArray(P,3*t[0]), vb.fromArray(P,3*t[1]), vc.fromArray(P,3*t[2])).getArea();
+    for(let e=0;e<3;e++){ const u=t[e], w=t[(e+1)%3], dx=P[3*w]-P[3*u], dy=P[3*w+1]-P[3*u+1], dz=P[3*w+2]-P[3*u+2];
+      sum[3*u]+=dx; sum[3*u+1]+=dy; sum[3*u+2]+=dz; len[u]+=Math.sqrt(dx*dx+dy*dy+dz*dz); cnt[u]++; }
+  }
+  let cur = new Float32Array(b.n);
+  for(let v=0;v<b.n;v++) cur[v] = (N[3*v]*sum[3*v] + N[3*v+1]*sum[3*v+1] + N[3*v+2]*sum[3*v+2]) / (len[v]||1);
+  for(let it=0;it<4;it++){ const acc=new Float32Array(b.n);
+    for(let i=0;i<idx.length;i+=3) for(let e=0;e<3;e++) acc[idx[i+e]] += cur[idx[i+(e+1)%3]];
+    for(let v=0;v<b.n;v++) acc[v] = 0.4*cur[v] + 0.6*acc[v]/(cnt[v]||1);
+    cur = acc; }
+  b.shade = new Float32Array(b.n);
+  for(let v=0;v<b.n;v++) b.shade[v] = Math.min(1.1, Math.max(0.55, 1 - CAV*cur[v]));
+  b.vertArea = area / b.n;
+  return bodies[sx] = b;
+}
+const CAV = 3.4;
+function setBody(sx, remap){
+  const old = B, oldOwner = owner;
+  B = prepare(sx); sex = sx; geo = B.geo; NRM = geo.attributes.normal.array; COL = geo.attributes.color.array; SHD = B.shade; vertArea = B.vertArea;
+  owner = new Uint16Array(B.n);
+  if(remap && oldOwner && oldOwner.length === owner.length) owner.set(oldOwner);   // same topology: paint carries over
+  bodyMesh.geometry = geo;
+}
+let savedState = null;
+try{ savedState = JSON.parse(localStorage.getItem('bodymap-v4') || 'null'); }catch(e){}
+setBody(savedState && SEX[savedState.sex] ? savedState.sex : 'male');
+$('#loading').remove();
+
+/* =============== 3. state =============== */
+let marks = [], uid = 0, extra = { when:[], text:'' }, isExample = false;
+let brush = { sens:'ache', markId:null }, tool = 'paint', mode = 'paint', brushR = 0.032, openId = null;
+let undoStack = [], dirty = false;
+const KEY = 'bodymap-v4';
+let saveT;
+function save(){ clearTimeout(saveT); saveT = setTimeout(() => { try{
+  localStorage.setItem(KEY, JSON.stringify({ n:B.n, sex, uid, extra, isExample, marks: marks.map(m => ({ id:m.id, sens:m.sens, level:m.level, depth:m.depth, note:m.note, verts:m.verts })) }));
+}catch(e){} }, 400); }
+
+const base = new THREE.Color(), tmpC = new THREE.Color();
+const sensColor = Object.fromEntries(SENS.map(s => [s.id, new THREE.Color(s.color)]));
+const markById = id => marks.find(m => m.id === id);
+function colorVert(v, m){
+  const k = SHD[v];
+  if(m){ tmpC.copy(base).lerp(sensColor[m.sens], 0.5 + 0.05*m.level); const q = 0.5+0.5*k; COL[3*v]=tmpC.r*q; COL[3*v+1]=tmpC.g*q; COL[3*v+2]=tmpC.b*q; }
+  else { COL[3*v]=base.r*k; COL[3*v+1]=base.g*k; COL[3*v+2]=base.b*k; }
+}
+function recolorAll(){
+  base.set(getComputedStyle(document.documentElement).getPropertyValue('--mannequin').trim() || '#cdcec8');
+  const byId = new Map(marks.map(m => [m.id, m]));
+  for(let v=0;v<B.n;v++) colorVert(v, owner[v] ? byId.get(owner[v]) : null);
+  geo.attributes.color.needsUpdate = true;
+}
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', recolorAll);
+new MutationObserver(recolorAll).observe(document.documentElement, { attributes:true, attributeFilter:['data-theme'] });
+
+/* translate a painted patch into words */
+function statOf(vs){
+  const counts = new Map();
+  let mx=0,my=0,mz=0;
+  for(const v of vs){ counts.set(B.reg[v], (counts.get(B.reg[v])||0)+1); mx+=B.P[3*v]; my+=B.P[3*v+1]; mz+=B.P[3*v+2]; }
+  const n = vs.length; mx/=n; my/=n; mz/=n;
+  const sorted = [...counts.entries()].sort((a,b) => b[1]-a[1]);
+  const main = sorted.filter((e,i) => i===0 || e[1] >= 0.28*n).slice(0,3);
+  const minor = sorted.filter(e => !main.includes(e) && e[1] >= 0.07*n).slice(0,3);
+  let loc = main.map(e => regions[e[0]].name).join('、');
+  if(minor.length) loc += '，延伸到' + minor.map(e => regions[e[0]].name).join('、');
+  const terms = [...new Set([...main, ...minor].map(e => regions[e[0]].term))].join('；');
+  const cm2 = n * vertArea * 1e4;
+  const size = cm2<6 ? '指尖大小的一个点' : cm2<30 ? '硬币大小' : cm2<90 ? '鸡蛋大小' : cm2<260 ? '约一个手掌大小' : '一大片（超过一个手掌）';
+  // elongated? (principal axis by power iteration)
+  let cxx=0,cxy=0,cxz=0,cyy=0,cyz=0,czz=0;
+  for(const v of vs){ const x=B.P[3*v]-mx, y=B.P[3*v+1]-my, z=B.P[3*v+2]-mz; cxx+=x*x; cxy+=x*y; cxz+=x*z; cyy+=y*y; cyz+=y*z; czz+=z*z; }
+  let ax=0.3, ay=1, az=0.2;
+  for(let i=0;i<14;i++){ const x=cxx*ax+cxy*ay+cxz*az, y=cxy*ax+cyy*ay+cyz*az, z=cxz*ax+cyz*ay+czz*az, l=Math.sqrt(x*x+y*y+z*z)||1; ax=x/l; ay=y/l; az=z/l; }
+  const l1 = ax*(cxx*ax+cxy*ay+cxz*az)+ay*(cxy*ax+cyy*ay+cyz*az)+az*(cxz*ax+cyz*ay+czz*az);
+  const rest = Math.max(cxx+cyy+czz-l1, 1e-12);
+  let lo=1e9, hi=-1e9, vlo=vs[0], vhi=vs[0];
+  for(const v of vs){ const t=(B.P[3*v]-mx)*ax+(B.P[3*v+1]-my)*ay+(B.P[3*v+2]-mz)*az; if(t<lo){lo=t;vlo=v;} if(t>hi){hi=t;vhi=v;} }
+  let strip = '';
+  if(l1/rest > 3.2 && hi-lo > 0.14){
+    let a=vlo, b=vhi; if(B.P[3*a+1] < B.P[3*b+1]){ a=vhi; b=vlo; }
+    const na=regions[B.reg[a]].name, nb=regions[B.reg[b]].name, len=Math.round((hi-lo)*100/5)*5;
+    strip = na!==nb ? `呈一条线，从${na}到${nb}，长约 ${len} 厘米` : `呈一条线，长约 ${len} 厘米`;
+  }
+  return { loc, terms, size, strip, cm2 };
+}
+function refreshMarks(){
+  const lists = new Map(marks.map(m => [m.id, []]));
+  for(let v=0;v<B.n;v++){ const o=owner[v]; if(o){ const l=lists.get(o); l ? l.push(v) : (owner[v]=0); } }
+  marks = marks.filter(m => lists.get(m.id).length);
+  marks.forEach(m => { m.verts = lists.get(m.id); m.stat = statOf(m.verts); });
+  if(brush.markId && !markById(brush.markId)) brush.markId = null;
+  if(openId && !markById(openId)) openId = null;
+}
+
+/* =============== 4. painting =============== */
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+function hitAt(cx, cy){
+  const r = cv.getBoundingClientRect();
+  ndc.set(((cx-r.left)/r.width)*2-1, -((cy-r.top)/r.height)*2+1);
+  ray.setFromCamera(ndc, camera);
+  return ray.intersectObject(bodyMesh, false)[0] || null;
+}
+let stroke = null;
+function dab(pt, nrm){
+  const r2 = brushR*brushR, id = stroke.id, m = id ? markById(id) : null, P = B.P;
+  for(let v=0;v<B.n;v++){
+    const dx=P[3*v]-pt.x, dy=P[3*v+1]-pt.y, dz=P[3*v+2]-pt.z;
+    if(dx*dx+dy*dy+dz*dz > r2) continue;
+    if(NRM[3*v]*nrm.x+NRM[3*v+1]*nrm.y+NRM[3*v+2]*nrm.z < -0.2) continue;
+    if(owner[v] === id) continue;
+    if(!stroke.ch.has(v)) stroke.ch.set(v, owner[v]);
+    owner[v] = id; colorVert(v, m);
+  }
+  geo.attributes.color.needsUpdate = true;
+}
+function nearMark(m, pt, lim){
+  const l2 = lim*lim;
+  for(const v of m.verts){ const dx=B.P[3*v]-pt.x, dy=B.P[3*v+1]-pt.y, dz=B.P[3*v+2]-pt.z; if(dx*dx+dy*dy+dz*dz < l2) return true; }
+  return false;
+}
+function startStroke(hit){
+  if(isExample){ clearEverything(false); toast('示例已清除，开始记录你自己的'); }
+  stroke = { ch:new Map(), id:0, last:null, snapshot:null };
+  if(tool === 'paint'){
+    let m = brush.markId ? markById(brush.markId) : null;
+    if(m && m.verts.length && !nearMark(m, hit.point, 0.11 + brushR)) m = null;   // far away: a separate spot
+    if(!m){ m = { id:++uid, sens:brush.sens, level:5, depth:'', note:'', verts:[], stat:null }; marks.push(m); brush.markId = m.id; stroke.created = m.id; }
+    stroke.id = m.id; openId = m.id;
+  }
+  moveStroke(hit);
+}
+function moveStroke(hit){
+  const n = hit.face.normal;
+  if(stroke.last){
+    const d = stroke.last.distanceTo(hit.point);
+    if(d < 0.3){ const steps = Math.floor(d/(brushR*0.5)); for(let i=1;i<steps;i++) dab(stroke.last.clone().lerp(hit.point, i/steps), n); }
+  }
+  dab(hit.point, n); stroke.last = hit.point.clone();
+}
+function endStroke(){
+  if(!stroke) return;
+  if(stroke.ch.size){ undoStack.push(stroke.ch); if(undoStack.length>40) undoStack.shift(); dirty = true; }
+  stroke = null; refreshMarks(); renderMarks(); save();
+}
+$('#undo').onclick = () => {
+  const ch = undoStack.pop(); if(!ch) return;
+  ch.forEach((prev, v) => { owner[v] = markById(prev) ? prev : 0; });
+  refreshMarks(); recolorAll(); renderMarks(); save(); dirty = true;
+};
+function clearEverything(render=true){
+  owner.fill(0); marks = []; undoStack = []; isExample = false; brush.markId = null; openId = null; extra = { when:[], text:'' };
+  $('#extra').value = ''; recolorAll(); renderWhens();
+  if(render){ renderMarks(); save(); }
+}
+
+let active = new Set(), painting = false;
+stage.addEventListener('pointerdown', e => {
+  if(e.target !== cv) return;
+  active.add(e.pointerId);
+  if(active.size > 1){ if(painting){ painting = false; endStroke(); } controls.enabled = true; return; }
+  if(mode !== 'paint' || e.button !== 0) return;
+  const h = hitAt(e.clientX, e.clientY);
+  if(!h) return;                       // empty space: let the camera rotate
+  controls.enabled = false; painting = true; tip.hidden = true;
+  try{ cv.setPointerCapture(e.pointerId); }catch(_){}
+  startStroke(h);
+}, true);
+cv.addEventListener('pointermove', e => {
+  if(painting){
+    const h = hitAt(e.clientX, e.clientY); if(h) moveStroke(h); else stroke.last = null;
+    return;
+  }
+  if(e.pointerType === 'mouse' && !e.buttons) hoverEv = e; else { tip.hidden = true; ring.visible = false; }
+});
+const release = e => { active.delete(e.pointerId); if(painting){ painting = false; endStroke(); } controls.enabled = true; };
+window.addEventListener('pointerup', release); window.addEventListener('pointercancel', release);
+cv.addEventListener('pointerleave', () => { hoverEv = null; tip.hidden = true; ring.visible = false; });
+
+const tip = $('#tip'); let hoverEv = null;
+function doHover(){
+  const e = hoverEv; hoverEv = null;
+  const h = hitAt(e.clientX, e.clientY);
+  if(!h){ tip.hidden = true; ring.visible = false; cv.style.cursor = 'grab'; return; }
+  cv.style.cursor = mode==='paint' ? 'crosshair' : 'grab';
+  const v = h.face.a, r = regions[B.reg[v]], m = owner[v] ? markById(owner[v]) : null;
+  tip.textContent = r.name; const sm = document.createElement('small'); sm.textContent = m ? `已标记：${SENS_BY[m.sens].full}` : r.term; tip.append(sm);
+  const rect = stage.getBoundingClientRect();
+  tip.style.left = Math.min(e.clientX-rect.left, rect.width-200)+'px'; tip.style.top = (e.clientY-rect.top)+'px'; tip.hidden = false;
+  if(mode==='paint'){
+    ring.visible = true; ring.scale.setScalar(brushR);
+    ring.position.copy(h.point).addScaledVector(h.face.normal, 0.004); ring.lookAt(h.point.clone().add(h.face.normal));
+    ring.material.color.set(tool==='erase' ? '#ffffff' : SENS_BY[brush.sens].color);
+  } else ring.visible = false;
+}
+
+/* =============== 5. stage controls =============== */
+const sw = $('#swatches');
+SENS.forEach(s => {
+  const b = document.createElement('button'); b.className = 'sw'; b.dataset.id = s.id;
+  const i = document.createElement('i'); i.style.background = s.color; b.append(i, s.name);
+  b.onclick = () => { brush = { sens:s.id, markId:null }; tool = 'paint'; setMode('paint'); renderTools(); };
+  sw.append(b);
+});
+function renderTools(){
+  sw.querySelectorAll('.sw').forEach(b => b.setAttribute('aria-pressed', tool==='paint' && b.dataset.id===brush.sens));
+  $('#eraser').setAttribute('aria-pressed', tool==='erase');
+  $('#undo').disabled = !undoStack.length;
+  const s = SENS_BY[brush.sens];
+  $('#phint').textContent = tool==='erase' ? '橡皮：在涂过的地方擦掉标记' : `${s.full}：${s.hint}。按住身体涂抹，拖动空白处旋转。`;
+}
+$('#eraser').onclick = () => { tool = tool==='erase' ? 'paint' : 'erase'; setMode('paint'); renderTools(); };
+document.querySelectorAll('.sizes button').forEach(b => b.onclick = () => {
+  brushR = +b.dataset.size; document.querySelectorAll('.sizes button').forEach(x => x.setAttribute('aria-pressed', x===b));
+});
+function setMode(m){ mode = m; $('#modePaint').setAttribute('aria-pressed', m==='paint'); $('#modeRotate').setAttribute('aria-pressed', m==='rotate'); }
+function renderSex(){ $('#sexMale').setAttribute('aria-pressed', sex==='male'); $('#sexFemale').setAttribute('aria-pressed', sex==='female'); }
+function switchSex(sx){
+  if(sx === sex || painting) return;
+  setTimeout(() => { setBody(sx, true); refreshMarks(); recolorAll(); renderMarks(); renderSex(); dirty = marks.length > 0; save(); }, 0);
+}
+$('#sexMale').onclick = () => switchSex('male'); $('#sexFemale').onclick = () => switchSex('female');
+$('#modePaint').onclick = () => setMode('paint'); $('#modeRotate').onclick = () => setMode('rotate');
+
+let tween = null;
+const VIEWS = { front:0, back:Math.PI, left:Math.PI/2, right:-Math.PI/2 };
+const viewBtns = document.querySelectorAll('[data-view]');
+viewBtns.forEach(b => b.onclick = () => {
+  viewBtns.forEach(x => x.setAttribute('aria-pressed', x===b));
+  const off = camera.position.clone().sub(controls.target);
+  const a0 = Math.atan2(off.x, off.z); let d = VIEWS[b.dataset.view] - a0; d = Math.atan2(Math.sin(d), Math.cos(d));
+  tween = { a0, d, r0:Math.hypot(off.x, off.z), h0:off.y, h1:off.y*0.15, t0:performance.now(), dur: matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : 450 };
+});
+controls.addEventListener('start', () => { tween = null; viewBtns.forEach(x => x.setAttribute('aria-pressed', false)); });
+
+function resize(){
+  const w = stage.clientWidth, h = stage.clientHeight;
+  renderer.setSize(w, h, false); camera.aspect = w/h; camera.fov = w/h < 0.75 ? 38 : 30; camera.updateProjectionMatrix();
+}
+new ResizeObserver(resize).observe(stage); resize();
+function placeLights(){
+  const d = camera.position.clone().sub(controls.target).normalize(), up = new THREE.Vector3(0,1,0), side = new THREE.Vector3().crossVectors(up, d).normalize();
+  key.position.copy(d).multiplyScalar(2).addScaledVector(side, 1.6).addScaledVector(up, 2.2);
+  fill.position.copy(d).multiplyScalar(2).addScaledVector(side, -2).addScaledVector(up, 0.4);
+}
+function loop(t){
+  if(tween){
+    const k = Math.min(1, (t-tween.t0)/tween.dur), e = 1-Math.pow(1-k,3), a = tween.a0+tween.d*e, h = tween.h0+(tween.h1-tween.h0)*e;
+    camera.position.set(controls.target.x+Math.sin(a)*tween.r0, controls.target.y+h, controls.target.z+Math.cos(a)*tween.r0);
+    if(k>=1) tween = null;
+  }
+  if(hoverEv) doHover();
+  controls.update(); placeLights(); renderer.render(scene, camera);
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+/* four-view body chart image for the AI */
+function chartCanvas(){
+  const W = cv.width, H = cv.height, keepPos = camera.position.clone(), keepRing = ring.visible, keepFloor = floor.visible;
+  ring.visible = false; floor.visible = false;
+  const tw = 384, th = 600, out = document.createElement('canvas'); out.width = tw*4; out.height = th+70;
+  const g = out.getContext('2d'); g.fillStyle = '#ffffff'; g.fillRect(0,0,out.width,out.height);
+  const dist = 1.98/(2*Math.tan(camera.fov*Math.PI/360));
+  const sw_ = Math.min(W, H*0.64), sx = (W-sw_)/2, dh = Math.min(th, tw*H/sw_);
+  [['正面',0],['背面',Math.PI],['左侧面',Math.PI/2],['右侧面',-Math.PI/2]].forEach(([label,a],i) => {
+    camera.position.set(Math.sin(a)*dist, 0.9, 0.03+Math.cos(a)*dist); camera.lookAt(0,0.9,0.03); placeLights();
+    renderer.render(scene, camera);
+    g.drawImage(cv, sx, 0, sw_, H, i*tw, 34+(th-dh)/2, tw, dh);
+    g.fillStyle = '#222'; g.font = '600 20px sans-serif'; g.textAlign = 'center'; g.fillText(label, i*tw+tw/2, 26);
+  });
+  let x = 16; g.textAlign = 'left'; g.font = '16px sans-serif';
+  [...new Set(marks.map(m => m.sens))].forEach(id => { const s = SENS_BY[id]; g.fillStyle = s.color; g.fillRect(x, th+42, 16, 16); g.fillStyle = '#222'; g.fillText(s.full, x+22, th+56); x += 34 + g.measureText(s.full).width; });
+  camera.position.copy(keepPos); camera.lookAt(controls.target); ring.visible = keepRing; floor.visible = keepFloor; placeLights(); renderer.render(scene, camera);
+  return out;
+}
+
+/* =============== 6. panel =============== */
+const marksEl = $('#marks');
+function chipRow(list, isOn, onClick){
+  const w = document.createElement('div'); w.className = 'chips';
+  list.forEach(v => { const b = document.createElement('button'); b.type='button'; b.className='chip'; b.textContent=v; b.setAttribute('aria-pressed', isOn(v));
+    b.onclick = () => { onClick(v); w.querySelectorAll('.chip').forEach((c,i) => c.setAttribute('aria-pressed', isOn(list[i]))); }; w.append(b); });
+  return w;
+}
+function field(label, el, right){
+  const d = document.createElement('div'), l = document.createElement('div'); l.className='lab'; l.append(label);
+  if(right !== undefined){ const r = document.createElement('span'); r.textContent = right; l.append(r); }
+  d.append(l, el); return d;
+}
+function changed(){ dirty = true; save(); renderPreview(); }
+function renderMarks(){
+  $('#exampleBanner').hidden = !isExample;
+  $('#clearAll').hidden = !marks.length || isExample;
+  $('#tabMarks').textContent = marks.length ? `我的标记（${marks.length}）` : '我的标记';
+  marksEl.innerHTML = '';
+  if(!marks.length){
+    const e = document.createElement('div'); e.className = 'card empty';
+    e.innerHTML = '还没有标记。<ol><li>在模型下方选一种最接近的感觉</li><li>按住身体，把不舒服的范围涂出来；窜着痛就顺着它走的路线画一条线</li><li>不同的感觉换颜色再涂</li></ol>';
+    marksEl.append(e);
+  }
+  marks.forEach(m => {
+    const s = SENS_BY[m.sens], box = document.createElement('div'); box.className = 'mark' + (m.id===openId ? ' active' : '');
+    const head = document.createElement('div'); head.className = 'mhead';
+    const open = document.createElement('button'); open.className = 'open'; open.type = 'button'; open.setAttribute('aria-expanded', m.id===openId);
+    const dot = document.createElement('span'); dot.className = 'mdot'; dot.style.background = s.color;
+    const txt = document.createElement('span'); txt.className = 'mtxt';
+    const b = document.createElement('b'); b.textContent = s.full; b.style.color = s.color;
+    const loc = document.createElement('span'); loc.className = 'loc'; loc.textContent = m.stat.loc;
+    const sub = document.createElement('span'); sub.className = 'sub'; sub.textContent = (m.stat.strip || m.stat.size) + ' · 专业叫法：' + m.stat.terms;
+    txt.append(b, loc, sub); open.append(dot, txt);
+    open.onclick = () => { openId = openId===m.id ? null : m.id; if(openId){ brush = { sens:m.sens, markId:m.id }; tool='paint'; renderTools(); } renderMarks(); };
+    const lv = document.createElement('span'); lv.className = 'lvl'; lv.textContent = m.level + '/10';
+    const x = document.createElement('button'); x.className = 'x'; x.type='button'; x.textContent = '×'; x.setAttribute('aria-label', '删除这处标记');
+    x.onclick = () => { for(const v of m.verts) owner[v] = 0; undoStack = []; refreshMarks(); recolorAll(); renderMarks(); changed(); };
+    head.append(open, lv, x); box.append(head);
+    if(m.id === openId){
+      const bd = document.createElement('div'); bd.className = 'mbody';
+      const rng = document.createElement('input'); rng.type='range'; rng.min=0; rng.max=10; rng.step=1; rng.value=m.level; rng.id='lvl-'+m.id;
+      const sc = document.createElement('div'); sc.className='scale'; sc.innerHTML='<span>0 几乎没有</span><span>5</span><span>10 无法忍受</span>';
+      const w = document.createElement('div'); w.append(rng, sc);
+      const f = field('有多难受？', w, `${m.level} / 10 · ${levelWord(m.level)}`);
+      rng.oninput = () => { m.level = +rng.value; f.querySelector('.lab span').textContent = `${m.level} / 10 · ${levelWord(m.level)}`; lv.textContent = m.level+'/10';
+        for(const v of m.verts) colorVert(v, m); geo.attributes.color.needsUpdate = true; changed(); };
+      bd.append(f);
+      bd.append(field('感觉在多深的地方？', chipRow(DEPTHS, v => m.depth===v, v => { m.depth = m.depth===v ? '' : v; changed(); })));
+      bd.append(field('换一种感觉', chipRow(SENS.map(q => q.full), v => s.full===v && m.sens===s.id && SENS_BY[m.sens].full===v, v => {
+        m.sens = SENS.find(q => q.full===v).id; brush = { sens:m.sens, markId:m.id }; for(const vv of m.verts) colorVert(vv, m); geo.attributes.color.needsUpdate = true; renderTools(); changed(); renderMarks(); })));
+      const ta = document.createElement('textarea'); ta.rows=2; ta.id='note-'+m.id; ta.value=m.note; ta.placeholder='用自己的话说说，比如：按下去有个特别酸的点、像有根筋拉着、抬手到一半就痛';
+      ta.oninput = () => { m.note = ta.value; changed(); };
+      bd.append(field('用自己的话补充', ta));
+      const hint = document.createElement('p'); hint.className='note'; hint.textContent='现在在身体上继续涂，会加到这处标记里。'; bd.append(hint);
+      box.append(bd);
+    }
+    marksEl.append(box);
+  });
+  renderTools(); renderPreview();
+}
+function renderWhens(){
+  const el = $('#whens'); el.innerHTML = '';
+  el.append(...chipRow(WHENS, v => extra.when.includes(v), v => { const i = extra.when.indexOf(v); i>=0 ? extra.when.splice(i,1) : extra.when.push(v); changed(); }).children);
+}
+$('#extra').addEventListener('input', e => { extra.text = e.target.value; changed(); });
+$('#clearExample').onclick = () => clearEverything();
+$('#clearAll').onclick = () => { clearEverything(); dirty = true; };
+
+function describe(){
+  if(!marks.length) return '';
+  const L = [`【身体图标记】（我选的是${SEX[sex].label}性体型的模型；左右均指我本人的左右）`];
+  marks.forEach((m,i) => {
+    L.push(`${i+1}. ${SENS_BY[m.sens].full} —— ${m.stat.loc}`);
+    L.push(`   解剖参考：${m.stat.terms}`);
+    L.push(`   范围：${m.stat.strip ? m.stat.strip : m.stat.size}（约 ${Math.max(1, Math.round(m.stat.cm2))} 平方厘米）`);
+    L.push(`   程度：${m.level}/10（${levelWord(m.level)}）`);
+    if(m.depth) L.push(`   深浅：${m.depth}`);
+    if(m.note.trim()) L.push(`   我的描述：${m.note.trim()}`);
+  });
+  if(extra.when.length) L.push('', '【什么时候更明显】' + extra.when.join('、'));
+  if(extra.text.trim()) L.push('', '【其他情况】', extra.text.trim());
+  return L.join('\n');
+}
+const INSTRUCTION = `你是一位耐心、专业的物理治疗师，正在用文字为一位没有医学背景的用户做初步评估和居家调整指导。
+
+用户在三维人体模型上把不舒服的范围涂了出来。消息可能附有身体图（正面、背面、左侧面、右侧面四个视角，颜色代表不同感觉，图下方有图例）。下面的文字是系统根据涂抹位置自动翻译的："解剖参考"按位置推断，可能有偏差，请结合图和用户自己的描述判断。左右均指用户本人的左右。
+
+对话方式：
+- 像面诊问诊一样一步一步来。每次回复控制在 300 字以内，用日常语言，必要时在括号里给出专业名称。
+- 第一次回复：先用一两句话复述你理解的位置和感觉，让用户确认；说出最可能的 1–3 个方向和理由；再问最多 3 个最能区分这些方向的问题，尽量是能用"是 / 否"或做一个简单动作就能回答的。
+- 之后根据回答逐步收窄，给出具体的调整方法：动作怎么做、做多少、多久一次、出现什么感觉要停下。
+- 需要用户指出更精确的位置时，可以请他在模型上重新涂，更新后的标记会随下一条消息发来。
+- 如果出现需要就医的信号（外伤后剧痛、夜间痛醒且持续加重、发热、不明原因体重下降、大小便或会阴区感觉异常、进行性的无力或麻木、胸痛伴气短等），先明确提醒尽快就医。
+- 不下确定诊断，不确定就直说。`;
+function renderPreview(){
+  const d = describe();
+  $('#preview').textContent = d || '涂上标记后，这里会显示翻译成文字的描述。';
+  $('#copy').disabled = !d;
+  $('#send').disabled = !d || !sampleFn || busy;
+  $('#send').textContent = turns.length ? '把最新标记发给 AI' : '发给 AI';
+  $('#dirtyNote').hidden = !(turns.length && dirty && marks.length);
+}
+$('#copy').onclick = async () => {
+  const text = INSTRUCTION + '\n\n---\n\n' + describe();
+  try{ await navigator.clipboard.writeText(text); toast('已复制，可以粘贴给任何 AI'); }
+  catch(e){ const p = $('#preview'); p.closest('details').open = true; p.textContent = text; const r = document.createRange(); r.selectNodeContents(p); const s = getSelection(); s.removeAllRanges(); s.addRange(r); toast('已选中全部文字，请手动复制'); }
+};
+
+/* tabs */
+function showTab(t){
+  $('#paneMarks').hidden = t!=='marks'; $('#paneChat').hidden = t!=='chat';
+  $('#tabMarks').setAttribute('aria-selected', t==='marks'); $('#tabChat').setAttribute('aria-selected', t==='chat');
+}
+$('#tabMarks').onclick = () => showTab('marks'); $('#tabChat').onclick = () => showTab('chat');
+
+/* =============== 7. conversation =============== */
+let sampleFn = null, canImages = false, busy = false, ctl = null, turns = [];
+const thread = $('#thread');
+const esc = s => s.replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const inline = s => esc(s).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/`([^`]+)`/g,'<code>$1</code>');
+function md(src){
+  const out = []; let list = null; const close = () => { if(list){ out.push(`</${list}>`); list = null; } };
+  src.split('\n').forEach(line => { let m;
+    if((m = line.match(/^#{1,6}\s+(.*)/))){ close(); out.push(`<h3>${inline(m[1])}</h3>`); }
+    else if((m = line.match(/^\s*[-*•]\s+(.*)/))){ if(list!=='ul'){ close(); out.push('<ul>'); list='ul'; } out.push(`<li>${inline(m[1])}</li>`); }
+    else if((m = line.match(/^\s*\d+[.、)）]\s*(.*)/))){ if(list!=='ol'){ close(); out.push('<ol>'); list='ol'; } out.push(`<li>${inline(m[1])}</li>`); }
+    else if(!line.trim()) close(); else { close(); out.push(`<p>${inline(line)}</p>`); } });
+  close(); return out.join('');
+}
+const ERR = {
+  not_granted:'你没有允许这个页面使用 Claude。可以回到「我的标记」点「复制描述」，粘贴给其他 AI。',
+  sampling_disabled:'当前账号无法在这里使用 Claude。可以点「复制描述」粘贴给其他 AI。',
+  rate_limited:'请求太频繁或已达到使用上限，请稍后再试。', session_expired:'登录已过期，请重新登录后再试。',
+  refused:'AI 没有回答这条内容，试着换个说法。', prompt_too_large:'内容太长了，请精简后再试。',
+};
+function setBusy(b){ busy = b; $('#stop').hidden = !b; $('#msgSend').disabled = b; $('#restart').hidden = b || !turns.length; renderPreview(); }
+async function ask(text){
+  if(!sampleFn || busy) return;
+  const first = !turns.length, withMarks = (first || dirty) && marks.length > 0;
+  if(first && !marks.length && !text){ toast('先在身体上涂出不舒服的地方'); return; }
+  if(!first && !withMarks && !text){ toast('标记没有变化'); return; }
+  let content = first ? INSTRUCTION + '\n\n---\n\n' : '';
+  if(withMarks) content += (first ? '' : '（我更新了身体图上的标记，最新情况如下）\n') + describe();
+  if(text) content += (content ? '\n\n' : '') + (first && withMarks ? '【我想说】' : '') + text;
+  let canvas = null, blob = null;
+  if(withMarks){ canvas = chartCanvas(); if(canImages) blob = await new Promise(r => canvas.toBlob(r, 'image/jpeg', 0.9)); }
+  showTab('chat'); $('#chatEmpty')?.remove();
+  const me = document.createElement('div'); me.className = 'me';
+  if(canvas){ const img = new Image(); img.src = canvas.toDataURL('image/jpeg', 0.8); img.alt = '四个视角的身体图'; me.append(img);
+    const sm = document.createElement('small'); sm.textContent = `${first ? '身体图' : '更新后的身体图'}和 ${marks.length} 处标记的文字描述`; me.append(sm); }
+  if(text) me.append(text);
+  const ai = document.createElement('div'); ai.className = 'ai'; ai.innerHTML = '<p class="thinking">AI 正在看你的身体图，通常需要十几秒到一分钟…</p>';
+  thread.append(me, ai); ai.scrollIntoView({ behavior:'smooth', block:'nearest' });
+  turns.push({ role:'user', content }); dirty = false;
+  ctl = new AbortController(); setBusy(true);
+  try{
+    const opts = { cache:false, signal:ctl.signal, onText: ({ text }) => { ai.innerHTML = md(text); } };
+    if(blob) opts.images = [blob];
+    const { text:reply, truncated } = await sampleFn(turns, opts);
+    ai.innerHTML = md(reply) + (truncated ? '<p class="note">回答被截断了，可以说「请继续」。</p>' : '');
+    turns.push({ role:'assistant', content:reply });
+  }catch(e){
+    if(e && e.text){ ai.innerHTML = md(e.text); turns.push({ role:'assistant', content:e.text }); }
+    else { ai.innerHTML = ''; turns.pop(); if(withMarks) dirty = true; }
+    if(!e || e.code !== 'cancelled'){ const n = document.createElement('p'); n.className='note'; n.textContent = ERR[e && e.code] || '连接中断了，请再发一次。'; ai.append(n); }
+    if(e && (e.code==='not_granted' || e.code==='sampling_disabled')){ sampleFn = null; noAI(); }
+  }finally{ setBusy(false); }
+}
+$('#send').onclick = () => ask('');
+$('#msgSend').onclick = () => { const v = $('#msg').value.trim(); if(!v && !(dirty && marks.length)) return; $('#msg').value = ''; ask(v); };
+$('#msg').addEventListener('keydown', e => { if(e.key==='Enter' && !e.shiftKey && !e.isComposing){ e.preventDefault(); $('#msgSend').click(); } });
+$('#stop').onclick = () => ctl && ctl.abort();
+$('#restart').onclick = () => { turns = []; thread.innerHTML = ''; dirty = true; setBusy(false); };
+function noAI(){
+  $('#sendNote').textContent = '这里无法直接连接 AI。点「复制描述」，粘贴给你常用的 AI 即可，文字里已包含给 AI 的说明。';
+  document.querySelector('.composer').hidden = true; renderPreview();
+}
+(async () => {
+  try{ sampleFn = window.claude && await window.claude.use('sample'); }catch(e){ sampleFn = null; }
+  if(sampleFn){ try{ canImages = !!(await sampleFn.limits()).images; }catch(e){ canImages = false; } renderPreview(); }
+  else noAI();
+})();
+
+let toastT;
+function toast(msg){ const t = $('#toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, 2000); }
+
+/* =============== 8. boot =============== */
+function paintExample(sens, level, depth, note, pts, r){
+  const m = { id:++uid, sens, level, depth, note, verts:[], stat:null }; marks.push(m);
+  const keepR = brushR; brushR = r; stroke = { ch:new Map(), id:m.id, last:null };
+  pts.forEach(([o, d]) => { ray.set(new THREE.Vector3(...o), new THREE.Vector3(...d).normalize()); const h = ray.intersectObject(bodyMesh, false)[0]; if(h) moveStroke(h); });
+  stroke = null; brushR = keepR;
+}
+const saved = savedState;
+if(saved && saved.n === B.n && Array.isArray(saved.marks)){
+  uid = saved.uid || 0; extra = saved.extra || extra; isExample = !!saved.isExample;
+  saved.marks.forEach(m => { marks.push({ id:m.id, sens:SENS_BY[m.sens] ? m.sens : 'ache', level:m.level, depth:m.depth||'', note:m.note||'', verts:[], stat:null }); (m.verts||[]).forEach(v => { if(v < B.n) owner[v] = m.id; }); });
+} else {
+  paintExample('ache', 6, '肌肉里', '按下去有个特别酸的点', [[[-0.09,1.31,-1],[0,0,1]], [[-0.11,1.27,-1],[0,0,1]]], 0.042);
+  paintExample('tight', 4, '', '', [[[-0.025,1.53,-1],[0,0,1]], [[-0.05,1.47,-1],[0,0,1]], [[-0.1,1.44,-1],[0,0,1]]], 0.02);
+  paintExample('numb', 5, '', '坐久了会从屁股窜到小腿', [[[-0.1,0.9,-1],[0,0,1]], [[-0.125,0.75,-1],[0,0,1]], [[-0.14,0.6,-1],[0,0,1]], [[-0.155,0.45,-1],[0,0,1]], [[-0.17,0.32,-1],[0,0,1]]], 0.017);
+  extra = { when:['久坐后'], text:'每天在电脑前坐 8 小时以上。' }; isExample = true;
+  camera.position.set(-1.3, 1.1, -4.1); viewBtns.forEach(x => x.setAttribute('aria-pressed', x.dataset.view==='back'));
+}
+$('#extra').value = extra.text || '';
+refreshMarks(); recolorAll(); renderWhens(); renderSex();
+openId = marks[0] ? marks[0].id : null;
+renderMarks(); dirty = marks.length > 0;
+})();
+</script>
